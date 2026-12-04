@@ -21,8 +21,8 @@ Pro Backtest (nautilus_trader).
 
 ## Quick start on your PC
 
-You need **Python 3.10, 3.11 or 3.12** ([python.org](https://www.python.org/downloads/); on Windows
-tick "Add python.exe to PATH"). Qlib does not support newer Python yet.
+You need **Python 3.11 or 3.12** ([python.org](https://www.python.org/downloads/); on Windows
+tick "Add python.exe to PATH"). skfolio needs 3.11 or newer and Qlib supports up to 3.12.
 
 - **Windows:** double-click `install.bat` (first time 20-40 minutes and a few GB), then `run.bat`.
 - **Mac / Linux:** `./install.sh`, then `./run.sh`.

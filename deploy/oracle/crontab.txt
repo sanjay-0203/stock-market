@@ -1,6 +1,8 @@
 # Trading Hub jobs on the Oracle VM. The VM clock is UTC; India is UTC+5:30.
 # Edit the path, then add with: crontab -e
 REPO=/home/ubuntu/stock-market
+# only if you saved your Kaggle token as ~/.kaggle/access_token (cron does not read ~/.bashrc):
+# KAGGLE_USERNAME=your-kaggle-user-name
 # 11:30 UTC = 17:00 IST, Mon-Fri: refresh daily prices and the swing backtest after the close
 30 11 * * 1-5  cd $REPO && .venv/bin/python -m lab.setup >> data/logs/setup.log 2>&1
 # 12:30 UTC = 18:00 IST: send the nightly forecast job to Kaggle's free GPU

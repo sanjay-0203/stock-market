@@ -5,8 +5,8 @@
 set -e
 cd "$(dirname "$0")"
 PY=""
-for c in python3.12 python3.11 python3.10 python3; do
-  if command -v "$c" >/dev/null && "$c" -c 'import sys; assert (3,10) <= sys.version_info[:2] <= (3,12)' 2>/dev/null; then PY=$c; break; fi
+for c in python3.12 python3.11 python3; do
+  if command -v "$c" >/dev/null && "$c" -c 'import sys; assert (3,11) <= sys.version_info[:2] <= (3,12)' 2>/dev/null; then PY=$c; break; fi
 done
-if [ -z "$PY" ]; then echo "Python 3.10, 3.11 or 3.12 is needed: https://www.python.org/downloads/"; exit 1; fi
+if [ -z "$PY" ]; then echo "Python 3.11 or 3.12 is needed: https://www.python.org/downloads/"; exit 1; fi
 exec "$PY" hub.py install "$@"

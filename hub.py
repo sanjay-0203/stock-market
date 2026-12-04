@@ -8,6 +8,7 @@
 Each add-on lives in services/<name>/ with its own Python environment (.venv) so their libraries
 never clash with each other or with the dashboard. Only the Python standard library is used here."""
 import os
+import platform
 import subprocess
 import sys
 import time
@@ -55,16 +56,24 @@ def install_service(name):
     s, folder = SERVICES[name], ROOT / "services" / name
     print(f"\n== {s['title']} ==", flush=True)
     py = make_venv(folder)
+    reqs = folder / "requirements.txt"
+    if name == "ranking" and platform.machine().lower() in ("aarch64", "arm64") and sys.platform != "darwin":
+        # PyPI has no Arm Linux build of Qlib (e.g. the Oracle Ampere VM): build it from the archived source
+        print("  Arm Linux: building Qlib from vendor/qlib (needs build-essential)", flush=True)
+        os.environ["SETUPTOOLS_SCM_PRETEND_VERSION"] = "0.9.7"
+        sh([py, "-m", "pip", "install", "-q", "cython", "setuptools-scm", "numpy"])
+        sh([py, "-m", "pip", "install", "-q", ROOT / "vendor" / "qlib", "lightgbm>=4.0", "pandas>=2.2,<3"])
+        return
     if s.get("torch") and sys.platform != "darwin":
         # the CPU-only build of PyTorch is ~200 MB instead of several GB with the graphics-card libraries
         sh([py, "-m", "pip", "install", "-q", "torch", "--index-url", "https://download.pytorch.org/whl/cpu"])
-    sh([py, "-m", "pip", "install", "-q", "-r", folder / "requirements.txt"])
+    sh([py, "-m", "pip", "install", "-q", "-r", reqs])
 
 
 def install(parts):
     v = sys.version_info
-    if not ((3, 10) <= v[:2] <= (3, 12)):
-        sys.exit(f"Python 3.10, 3.11 or 3.12 is needed (Qlib does not support newer yet); this is {v.major}.{v.minor}. "
+    if not ((3, 11) <= v[:2] <= (3, 12)):
+        sys.exit(f"Python 3.11 or 3.12 is needed (skfolio needs 3.11+, Qlib supports up to 3.12); this is {v.major}.{v.minor}. "
                  "Install 3.12 from https://www.python.org/downloads/ and run the installer again.")
     parts = parts or ["main", *SERVICES]
     for p in parts:

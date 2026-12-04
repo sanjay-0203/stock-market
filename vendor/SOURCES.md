@@ -8,6 +8,10 @@ stay with the original authors; read each LICENSE before reusing code from it.
 The running toolkit (repo root) uses its own trimmed copies where needed (for example
 `services/forecast/kronos_model/` from Kronos) and otherwise installs the same projects from PyPI.
 If a PyPI package ever disappears, install it from here instead, e.g. `pip install ./vendor/skfolio`.
+Projects that take their version number from Git (setuptools-scm, e.g. qlib) need it set by hand
+because these copies have no Git history, e.g.
+`SETUPTOOLS_SCM_PRETEND_VERSION=0.9.7 pip install ./vendor/qlib` (hub.py does this for Qlib on Arm Linux,
+where PyPI has no ready-made Qlib build).
 
 | Folder | Original repository | Commit | Commit date | License | Used in the toolkit |
 |---|---|---|---|---|---|

@@ -26,8 +26,17 @@ def yahoo(sym):
 
 
 def universe():
-    """Nifty 500 plus every F&O stock (NSE's own lists)."""
-    b = M.get("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv").decode()
+    """Nifty 500 plus every F&O stock (NSE's own lists). If NSE cannot be reached (it often blocks cloud
+    servers), keep refreshing the stocks already on disk instead of stopping."""
+    try:
+        b = M.get("https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv").decode()
+    except Exception as e:
+        saved = sorted({p.stem for p in (ROOT / "1d").glob("*.pkl")} - set(INDICES))
+        if not saved:
+            raise RuntimeError(f"NSE's stock list is not reachable ({e}) and no stocks are saved yet. Run the "
+                               "installer once where NSE is reachable (e.g. your PC) and copy the data/ folder over.")
+        print(f"NSE's stock list is not reachable ({str(e)[:60]}); refreshing the {len(saved)} stocks already saved.", flush=True)
+        return saved
     syms = {r["Symbol"] for r in csv.DictReader(io.StringIO(b))}
     try:
         q = urllib.parse.quote("SECURITIES IN F&O")

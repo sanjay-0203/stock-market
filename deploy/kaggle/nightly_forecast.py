@@ -29,7 +29,35 @@ import numpy as np          # noqa: E402
 import pandas as pd         # noqa: E402
 import torch                # noqa: E402
 
-IN = next(Path("/kaggle/input").glob("*/kronos_model")).parent if Path("/kaggle/input").exists() else Path(__file__).parent
+def find_inputs(base=Path("/kaggle/input"), work=Path("/kaggle/working/code")):
+    """Where Kaggle mounted the trading-hub-code dataset. Kaggle may mount it under /kaggle/input/<slug>/ or
+    deeper, and may keep the kronos_model folder as a zip; handle all of these."""
+    if not base.exists():
+        return Path(__file__).resolve().parent
+    uni = next(base.rglob("universe.txt"), None)
+    if uni is None:
+        raise SystemExit("universe.txt not found under /kaggle/input: attach the trading-hub-code dataset.")
+    root = uni.parent
+    if (root / "kronos_model" / "__init__.py").exists():
+        return root
+    z = next(root.rglob("kronos_model*.zip"), None)
+    if z is None:
+        raise SystemExit("kronos_model not found in the trading-hub-code dataset.")
+    import shutil
+    import zipfile
+
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    with zipfile.ZipFile(z) as f:
+        f.extractall(work / ("" if any(n.startswith("kronos_model/") for n in f.namelist()) else "kronos_model"))
+    for name in ("universe.txt", "config.json"):
+        if (root / name).exists():
+            shutil.copy(root / name, work / name)
+    return work
+
+
+IN = find_inputs()
 OUT = Path("/kaggle/working/forecasts/1d")
 OUT.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(IN))

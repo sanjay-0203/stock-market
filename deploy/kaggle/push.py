@@ -41,7 +41,17 @@ def user():
     p = Path.home() / ".kaggle" / "kaggle.json"
     if p.exists():
         return json.loads(p.read_text())["username"]
-    sys.exit("No Kaggle token found: put kaggle.json in ~/.kaggle/ (Kaggle > Settings > API > Create New Token).")
+    try:   # newer tokens (KAGGLE_API_TOKEN or ~/.kaggle/access_token) carry no username: ask Kaggle
+        from kaggle.api.kaggle_api_extended import KaggleApi
+        api = KaggleApi()
+        api.authenticate()
+        name = api.config_values.get("username")
+        if name:
+            return name
+    except Exception as e:
+        print(f"Kaggle sign-in failed: {e}", flush=True)
+    sys.exit("No Kaggle token found. Kaggle > Settings > API > Create New Token, then either save kaggle.json in "
+             "~/.kaggle/, or save the token in ~/.kaggle/access_token and set KAGGLE_USERNAME to your user name.")
 
 
 def hub(path):
@@ -117,7 +127,11 @@ def backup():
     """A private Kaggle dataset holding the exact model weights, so the models survive even if their
     Hugging Face pages disappear. Run once (and again when you change models)."""
     u = user()
-    from huggingface_hub import snapshot_download          # installed with the forecast add-on
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError:                                     # use the forecast add-on's environment, which has it
+        py = ROOT / "services" / "forecast" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        sys.exit(subprocess.call([str(py), __file__, "backup"]))
     d = BUILD / "weights"
     shutil.rmtree(d, ignore_errors=True)
     for repo in (CONFIG["kronos_model"], "NeoQuasar/Kronos-small", CONFIG["kronos_tokenizer"], CONFIG["timesfm_model"]):

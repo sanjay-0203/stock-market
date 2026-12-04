@@ -81,7 +81,9 @@ Kaggle limits as summarised by [gpuperhour.com](https://gpuperhour.com/blog/free
 ### 1. Kaggle (about 10 minutes)
 1. Create a free account at kaggle.com and **verify your phone** (Settings > Phone verification).
    Without it, notebooks get no GPU and no internet.
-2. Settings > API > **Create New Token**. This downloads `kaggle.json`. Keep it private: it is a password.
+2. Settings > API > **Create New Token**. Depending on the token type Kaggle gives you, either save the
+   downloaded `kaggle.json` as `~/.kaggle/kaggle.json`, or save the token text as `~/.kaggle/access_token`
+   and add `export KAGGLE_USERNAME=<your user name>` to `~/.bashrc`. Keep it private: it is a password.
 
 ### 2. Oracle Cloud (about 30 minutes)
 1. Sign up at oracle.com/cloud/free. Pick a **home region** close to you (Mumbai or Hyderabad); it
@@ -99,7 +101,7 @@ ssh ubuntu@<vm-ip>
 git clone https://github.com/sanjay-0203/stock-market.git
 cd stock-market
 bash deploy/oracle/setup.sh            # 30-60 minutes: Python, libraries, 5 years of NSE prices, backtest
-mkdir -p ~/.kaggle && nano ~/.kaggle/kaggle.json && chmod 600 ~/.kaggle/kaggle.json   # paste your token
+mkdir -p ~/.kaggle && nano ~/.kaggle/kaggle.json && chmod 600 ~/.kaggle/kaggle.json   # or access_token, see step 1
 crontab -e                             # paste deploy/oracle/crontab.txt (fix the REPO path)
 .venv/bin/python deploy/kaggle/push.py run      # first GPU run, by hand
 ```

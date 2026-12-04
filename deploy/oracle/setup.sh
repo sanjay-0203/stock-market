@@ -10,7 +10,8 @@ cd "$(dirname "$0")/../.."
 REPO=$(pwd)
 sudo apt-get update -y
 sudo apt-get install -y software-properties-common git curl build-essential cmake libgomp1
-if ! command -v python3.12 >/dev/null; then
+# Ubuntu 24.04 ships Python 3.12 but not its venv module; 22.04 needs the deadsnakes archive for 3.12
+if ! sudo apt-get install -y python3.12 python3.12-venv python3.12-dev; then
   sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt-get update -y
   sudo apt-get install -y python3.12 python3.12-venv python3.12-dev
 fi
@@ -19,7 +20,7 @@ if [ ! -f /swapfile ]; then
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 fi
 python3.12 hub.py install
-.venv/bin/pip install -q kaggle
+.venv/bin/pip install -q kaggle huggingface_hub
 sed "s#__REPO__#$REPO#g; s#__USER__#$USER#g" deploy/oracle/trading-hub.service | sudo tee /etc/systemd/system/trading-hub.service >/dev/null
 sudo systemctl daemon-reload && sudo systemctl enable --now trading-hub
 echo
