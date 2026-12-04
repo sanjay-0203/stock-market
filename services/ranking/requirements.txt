@@ -1,0 +1,4 @@
+# Microsoft Qlib (MIT) with LightGBM. Qlib 0.9.x needs Python <= 3.12 and pandas 2.x
+pyqlib==0.9.7
+lightgbm>=4.0
+pandas>=2.2,<3

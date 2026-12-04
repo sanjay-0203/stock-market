@@ -1,0 +1,3 @@
+# skfolio (BSD-3): portfolio optimisation on top of scikit-learn
+skfolio>=0.10
+pandas>=2.2

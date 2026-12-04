@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio</title>
+<script src="/vendor/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#22a05a;--down:#dc3f54;--blue:#2563eb}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13px Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+main{padding:10px 22px 26px}
+h1{font:700 30px "Barlow Condensed",sans-serif;letter-spacing:.5px;margin:0;line-height:1}h1 span{color:var(--blue)}
+.sub{color:var(--muted);margin-top:4px;max-width:860px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;margin-top:12px;align-items:start}
+textarea,input,select,button{font:13px Inter,system-ui,sans-serif;border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:#fff;color:var(--ink)}
+textarea{width:100%;height:70px;text-transform:uppercase;resize:vertical}
+input{width:70px}
+button{background:var(--ink);color:#fff;border-color:var(--ink);cursor:pointer;font-weight:600}
+button.chip{background:#fff;color:var(--ink);font-weight:500;padding:4px 9px;font-size:12px}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.h{font-size:10.5px;color:var(--muted);letter-spacing:.7px;font-weight:700;text-transform:uppercase}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--muted)}.err{color:var(--down)}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+td,th{padding:5px 6px;text-align:right;border-bottom:1px solid #eef1f5;white-space:nowrap}
+th{font:700 10px Inter;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+td:first-child,th:first-child{text-align:left}
+.wbar{height:8px;background:var(--blue);border-radius:4px;display:inline-block;vertical-align:middle;margin-right:6px}
+#curve{height:300px}
+.lg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;margin-right:14px;color:var(--muted)}.lg i{width:16px;height:3px;border-radius:2px;display:inline-block}
+.heat td{text-align:center;font-size:11px;padding:3px}
+.note{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:8px}
+.verdict{margin-top:10px;border-radius:8px;padding:9px 12px;line-height:1.45;background:#eef4ff;color:#1e3a8a}
+</style>
+</head>
+<body>
+<main>
+  <h1>PORT<span>FOLIO</span></h1>
+  <div class="sub">How much to put in each stock. Enter the stocks you hold or watch, pick a method, and skfolio suggests the split, shows where the risk comes from and how the stocks move together, and tests the method fairly: refitted every quarter on the past only, then held for the next quarter.</div>
+  <div class="grid">
+    <div class="card">
+      <div class="h">Stocks</div>
+      <textarea id="syms">RELIANCE, HDFCBANK, ICICIBANK, INFY, TCS, BHARTIARTL, ITC, LT, SBIN, HINDUNILVR</textarea>
+      <div class="row"><span class="muted">Quick picks:</span>
+        <button class="chip" data-p="RELIANCE,HDFCBANK,ICICIBANK,INFY,TCS,BHARTIARTL,ITC,LT,SBIN,HINDUNILVR,AXISBANK,KOTAKBANK,BAJFINANCE,MARUTI,SUNPHARMA">Nifty heavyweights</button>
+        <button class="chip" data-p="HDFCBANK,ICICIBANK,SBIN,AXISBANK,KOTAKBANK,INDUSINDBK,BANKBARODA,PNB,FEDERALBNK,IDFCFIRSTB">Banks</button>
+        <button class="chip" data-p="INFY,TCS,HCLTECH,WIPRO,TECHM,LTIM,PERSISTENT,COFORGE,MPHASIS">IT</button>
+      </div>
+      <div class="row">
+        <select id="method">
+          <option value="minvar">Lowest risk</option><option value="maxsharpe">Best return for the risk</option>
+          <option value="riskparity">Equal risk from each stock</option><option value="hrp">Clustered risk parity (HRP)</option><option value="equal">Equal weights</option>
+        </select>
+        <span class="muted">max per stock</span><input id="maxw" type="number" value="25" min="5" max="100">%
+        <span class="muted">history</span><select id="years"><option>3</option><option selected>4</option><option>5</option></select><span class="muted">yrs</span>
+        <button id="go">Build</button>
+      </div>
+      <div id="msg" class="note"></div>
+      <div id="weights"></div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="h">Tested on data it had not seen</div>
+        <div><span class="lg"><i style="background:var(--blue)"></i>this method</span><span class="lg"><i style="background:#9aa3b5"></i>equal weights</span><span class="lg"><i style="background:#f59e0b"></i>Nifty 50</span></div>
+        <div id="curve"></div>
+        <div id="stats"></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="h">How the stocks move together</div>
+        <div id="corr" class="muted" style="margin-top:6px">1 means they move in lockstep, 0 means unrelated. Stocks that move together add less safety than they seem.</div>
+      </div>
+    </div>
+  </div>
+  <div class="note">Educational software, not investment advice. Past risk and returns do not repeat exactly; costs and taxes are not included.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 1) => x == null ? "–" : Number(x).toLocaleString("en-IN", {minimumFractionDigits: d, maximumFractionDigits: d});
+const pc = x => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${fmt(x)}%</span>`;
+let chart, s = {};
+
+function setupChart() {
+  if (chart) return;
+  chart = LightweightCharts.createChart($("curve"), {height: 300, layout: {background: {color: "#fff"}, textColor: "#3d4556"},
+    grid: {vertLines: {color: "#f1f3f6"}, horzLines: {color: "#f1f3f6"}}, rightPriceScale: {borderColor: "#d9dee6"}, timeScale: {borderColor: "#d9dee6"}});
+  const line = (color, w) => chart.addLineSeries({color, lineWidth: w, priceLineVisible: false});
+  s.nifty = line("#f59e0b", 1); s.equal = line("#9aa3b5", 1); s.method = line("#2563eb", 2);
+  new ResizeObserver(() => chart.applyOptions({width: $("curve").clientWidth})).observe($("curve"));
+}
+
+function heat(v) {
+  if (v == null) return "#fff";
+  const a = Math.min(1, Math.abs(v));
+  return v >= 0 ? `rgba(37,99,235,${a * 0.75})` : `rgba(220,63,84,${a * 0.75})`;
+}
+
+async function build() {
+  setupChart();
+  $("go").disabled = true;
+  $("msg").textContent = "Working…";
+  const q = new URLSearchParams({syms: $("syms").value, method: $("method").value, max_weight: $("maxw").value / 100, years: $("years").value});
+  try {
+    const r = await fetch(`/api/svc/portfolio/optimize?${q}`, {cache: "no-store"});
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    const maxw = Math.max(...d.weights.map(w => w.weight_pct));
+    $("weights").innerHTML = `<table><thead><tr><th>Stock</th><th>Weight</th><th>Share of risk</th></tr></thead><tbody>` +
+      d.weights.map(w => `<tr><td><b>${w.sym}</b></td><td><span class="wbar" style="width:${w.weight_pct / maxw * 90}px"></span>${fmt(w.weight_pct)}%</td><td>${fmt(w.risk_share_pct)}%</td></tr>`).join("") +
+      `</tbody></table><div class="note">${d.method_name}, ${d.from} to ${d.to}.${d.skipped.length ? "<br>Left out: " + d.skipped.join("; ") : ""}</div>`;
+    const c = d.curves || {};
+    s.method.setData(c.method || []); s.equal.setData(c.equal || []); s.nifty.setData(c.nifty || []);
+    chart.timeScale().fitContent();
+    const t = d.test || {}, row = (n, m) => !m ? "" : `<tr><td>${n}</td><td>${pc(m.annual_return_pct)}</td><td>${fmt(m.volatility_pct)}%</td><td>${fmt(m.sharpe, 2)}</td><td class="down">${fmt(m.max_drawdown_pct)}%</td></tr>`;
+    let verdict = "";
+    if (t.method && t.nifty) {
+      const better = t.method.sharpe > t.nifty.sharpe, safer = t.method.max_drawdown_pct > t.nifty.max_drawdown_pct;
+      verdict = `<div class="verdict">Since ${t.start}, this method ${better ? "earned <b>more per unit of risk</b>" : "earned <b>less per unit of risk</b>"} than Nifty, with a ${safer ? "<b>smaller</b>" : "<b>bigger</b>"} worst drop.</div>`;
+    }
+    $("stats").innerHTML = t.method ? `<table><thead><tr><th></th><th>Return / yr</th><th>Swings / yr</th><th>Sharpe</th><th>Worst drop</th></tr></thead><tbody>
+      ${row("This method (tested)", t.method)}${row("Equal weights", t.equal)}${row("Nifty 50", t.nifty)}${row("This method (fitted, flattering)", d.fitted)}</tbody></table>${verdict}<div class="note">${d.note}</div>`
+      : `<div class="note">Not enough history for a fair test (needs about 15 months). Fitted numbers: return ${pc(d.fitted.annual_return_pct)} a year, worst drop ${fmt(d.fitted.max_drawdown_pct)}%.</div>`;
+    const cs = d.corr.syms;
+    $("corr").innerHTML = `<div style="overflow-x:auto"><table class="heat"><tr><td></td>${cs.map(x => `<td><b>${x.slice(0, 6)}</b></td>`).join("")}</tr>` +
+      d.corr.matrix.map((row, i) => `<tr><td style="text-align:left"><b>${cs[i]}</b></td>${row.map((v, j) => `<td style="background:${i === j ? "#f1f3f6" : heat(v)};color:${Math.abs(v) > .6 && i !== j ? "#fff" : "inherit"}">${i === j ? "" : fmt(v, 2)}</td>`).join("")}</tr>`).join("") + `</table></div>`;
+    $("msg").textContent = "";
+  } catch (e) {
+    $("msg").innerHTML = `<span class="err">${e.message}</span>`;
+  }
+  $("go").disabled = false;
+}
+
+$("go").addEventListener("click", build);
+document.querySelectorAll("[data-p]").forEach(b => b.addEventListener("click", () => { $("syms").value = b.dataset.p.split(",").join(", "); }));
+</script>
+</body>
+</html>

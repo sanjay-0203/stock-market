@@ -1,0 +1,17 @@
+[Unit]
+Description=Trading Hub dashboard and AI add-ons
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__USER__
+WorkingDirectory=__REPO__
+ExecStart=__REPO__/.venv/bin/python hub.py run --server
+Restart=always
+RestartSec=20
+Environment=PYTHONUTF8=1
+# keep the models' CPU threads from starving the dashboard on the 2-core free VM
+Environment=OMP_NUM_THREADS=2
+
+[Install]
+WantedBy=multi-user.target

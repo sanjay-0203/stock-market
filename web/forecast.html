@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forecast</title>
+<script src="/vendor/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#22a05a;--down:#dc3f54;--kr:#7c3aed;--tf:#ea7a0c}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13px Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+main{padding:10px 22px 26px}
+h1{font:700 30px "Barlow Condensed",sans-serif;letter-spacing:.5px;margin:0;line-height:1}h1 span{color:var(--kr)}
+.sub{color:var(--muted);margin-top:4px;max-width:860px;line-height:1.45}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+input,select,button{font:13px Inter,system-ui,sans-serif;border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:#fff;color:var(--ink)}
+input{width:150px;text-transform:uppercase}
+button{background:var(--ink);color:#fff;border-color:var(--ink);cursor:pointer;font-weight:600}
+button.ghost{background:#fff;color:var(--ink)}
+button:disabled{opacity:.5;cursor:wait}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-top:12px;align-items:start}
+#chart{height:420px}
+.h{font-size:10.5px;color:var(--muted);letter-spacing:.7px;font-weight:700;text-transform:uppercase}
+.big{font:700 26px "JetBrains Mono",monospace}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--muted)}
+.m{border-left:4px solid var(--line);padding:6px 10px;margin-top:10px}
+.m.kr{border-color:var(--kr)}.m.tf{border-color:var(--tf)}
+.verdict{margin-top:10px;border-radius:8px;padding:9px 12px;line-height:1.45}
+.verdict.agree{background:#e8f6ee;color:#17603a}.verdict.split{background:#fff7e0;color:#6b4e00}
+.lg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;margin-right:14px;color:var(--muted)}.lg i{width:16px;height:3px;border-radius:2px;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+td,th{padding:5px 6px;text-align:right;border-bottom:1px solid #eef1f5}
+th{font:700 10px Inter;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+td:first-child,th:first-child{text-align:left}
+.msg{margin-top:10px;color:var(--muted)}
+.err{color:var(--down)}
+.note{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>FORE<span>CAST</span></h1>
+  <div class="sub">Two AI models read the same stock and draw what may come next. <b style="color:var(--kr)">Kronos</b> reads whole candles and writes the next ones; several runs give its range. <b style="color:var(--tf)">TimesFM</b> (Google) reads the closing prices and gives a line with a 10%–90% range. When both point the same way the signal is stronger; when they disagree, treat it as noise.</div>
+  <div class="bar">
+    <input id="sym" list="syms" value="RELIANCE" placeholder="Symbol">
+    <datalist id="syms"></datalist>
+    <select id="tf"><option value="1d">Daily</option><option value="60m">Hourly</option><option value="5m">5-minute</option></select>
+    <select id="hz"><option>5</option><option>10</option><option selected>20</option><option>40</option></select>
+    <span class="muted">bars ahead</span>
+    <button id="go">Forecast</button>
+    <button id="live" class="ghost" title="Run both models now on this computer's CPU instead of using the nightly GPU result">Run live</button>
+    <button id="acc" class="ghost">Check past accuracy</button>
+  </div>
+  <div id="msg" class="msg"></div>
+  <div class="grid">
+    <div class="card">
+      <div><span class="lg"><i style="background:#8a93a6"></i>history</span><span class="lg"><i style="background:var(--kr)"></i>Kronos candles and range</span><span class="lg"><i style="background:var(--tf)"></i>TimesFM line and range</span></div>
+      <div id="chart"></div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="h">What the models expect</div>
+        <div id="sum" class="muted" style="margin-top:6px">Pick a stock and press Forecast. The first run downloads the two models (a few hundred MB) and can take a minute.</div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="h">How right were they before?</div>
+        <div id="accout" class="muted" style="margin-top:6px">Press “Check past accuracy”: each model forecasts from 20 past dates using only the data up to that date, and we compare with what really happened. It takes a few minutes.</div>
+      </div>
+    </div>
+  </div>
+  <div class="note">Educational software, not investment advice. These models were trained on markets worldwide, not tuned for NSE; check their past accuracy on a stock before giving them any weight.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 2) => x == null ? "–" : Number(x).toLocaleString("en-IN", {minimumFractionDigits: d, maximumFractionDigits: d});
+const pc = x => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${fmt(x)}%</span>`;
+let chart, s = {};
+
+function setupChart() {
+  if (chart) return;
+  chart = LightweightCharts.createChart($("chart"), {height: 420, layout: {background: {color: "#fff"}, textColor: "#3d4556"},
+    grid: {vertLines: {color: "#f1f3f6"}, horzLines: {color: "#f1f3f6"}}, rightPriceScale: {borderColor: "#d9dee6"},
+    timeScale: {borderColor: "#d9dee6", timeVisible: true}, localization: {timeFormatter: t => new Date(t * 1000).toLocaleString("en-IN", {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit"})}});
+  s.hist = chart.addCandlestickSeries({upColor: "#9fd3b4", downColor: "#f0a5b0", wickUpColor: "#7fb896", wickDownColor: "#d98793", borderVisible: false});
+  s.kr = chart.addCandlestickSeries({upColor: "#7c3aed", downColor: "#c4b5fd", wickUpColor: "#7c3aed", wickDownColor: "#a78bfa", borderVisible: false});
+  const line = (color, style, w = 1) => chart.addLineSeries({color, lineWidth: w, lineStyle: style, priceLineVisible: false, lastValueVisible: false});
+  s.krlo = line("#a78bfa", 2); s.krhi = line("#a78bfa", 2);
+  s.tf = line("#ea7a0c", 0, 2); s.tflo = line("#f5b27a", 2); s.tfhi = line("#f5b27a", 2);
+  new ResizeObserver(() => chart.applyOptions({width: $("chart").clientWidth})).observe($("chart"));
+}
+
+async function api(path) {
+  const r = await fetch(path, {cache: "no-store"});
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+
+function model(name, cls, d, last) {
+  if (!d) return "";
+  if (d.error) return `<div class="m ${cls}"><b>${name}</b><div class="err">${d.error}</div></div>`;
+  const lo = d.lo ? d.lo[d.lo.length - 1].value : null, hi = d.hi ? d.hi[d.hi.length - 1].value : null;
+  return `<div class="m ${cls}"><b>${name}</b><div class="big">${pc(d.pct)}</div>
+    <div class="muted">ends near ₹${fmt(d.end)}, range ₹${fmt(lo)} – ₹${fmt(hi)}</div></div>`;
+}
+
+async function run(live) {
+  live = live === true;
+  setupChart();
+  const sym = $("sym").value.trim().toUpperCase(), tf = $("tf").value, hz = $("hz").value;
+  $("go").disabled = true;
+  $("msg").textContent = `Forecasting ${sym}… (the first run loads the models)`;
+  try {
+    const d = await api(`/api/svc/forecast/forecast?sym=${encodeURIComponent(sym)}&tf=${tf}&horizon=${hz}${live ? "&live=1" : ""}`);
+    s.hist.setData(d.history);
+    const k = d.kronos || {}, t = d.timesfm || {};
+    s.kr.setData(k.candles || []); s.krlo.setData(k.lo || []); s.krhi.setData(k.hi || []);
+    s.tf.setData(t.line || []); s.tflo.setData(t.lo || []); s.tfhi.setData(t.hi || []);
+    chart.timeScale().fitContent();
+    let v = "";
+    if (k.pct != null && t.pct != null) {
+      const same = Math.sign(k.pct) === Math.sign(t.pct);
+      v = `<div class="verdict ${same ? "agree" : "split"}">${same ? `Both models lean <b>${k.pct >= 0 ? "up" : "down"}</b> over the next ${d.horizon} bars.` : "The models <b>disagree</b> on direction: no clear read."}</div>`;
+    }
+    $("sum").innerHTML = `<div>${d.sym} last close <b>₹${fmt(d.last)}</b></div>` + model("Kronos", "kr", d.kronos) + model("TimesFM", "tf", d.timesfm) + v;
+    if (d.source === "kaggle-gpu") {
+      const a = d.accuracy || {};
+      const hit = m => a[m] && a[m].direction_hit_pct != null ? `${a[m].direction_hit_pct}%` : "–";
+      $("msg").innerHTML = `From the nightly Kaggle GPU run (${d.generated}, ${d.models.kronos}). Past direction calls over ${a.horizon} days: Kronos ${hit("kronos")}, TimesFM ${hit("timesfm")} of ${a.kronos ? a.kronos.tests : 0} tests.`;
+    } else $("msg").textContent = `Run live on this computer in ${d.seconds}s.`;
+  } catch (e) {
+    $("msg").innerHTML = `<span class="err">${e.message}</span>`;
+  }
+  $("go").disabled = false;
+}
+
+async function accuracy() {
+  const sym = $("sym").value.trim().toUpperCase(), tf = $("tf").value, hz = Math.min(+$("hz").value, 20);
+  $("acc").disabled = true;
+  $("accout").innerHTML = `Testing ${sym} on 20 past dates, ${hz} bars ahead… this takes a few minutes.`;
+  try {
+    const d = await api(`/api/svc/forecast/accuracy?sym=${encodeURIComponent(sym)}&tf=${tf}&horizon=${hz}&points=20`);
+    const row = (n, cls, m) => !m ? "" : m.error ? `<tr><td>${n}</td><td colspan="3" class="err">${m.error}</td></tr>` :
+      `<tr><td><b style="color:var(--${cls})">${n}</b></td><td>${m.tests}</td><td><b>${fmt(m.direction_hit_pct, 0)}%</b></td><td>${fmt(m.avg_error_pct)}%</td></tr>`;
+    $("accout").innerHTML = `<table><thead><tr><th>Model</th><th>Tests</th><th>Direction right</th><th>Avg miss</th></tr></thead><tbody>${row("Kronos", "kr", d.kronos)}${row("TimesFM", "tf", d.timesfm)}</tbody></table><div class="note">${d.note} Avg miss is how far the forecast price was from the real price after ${d.horizon} bars.</div>`;
+  } catch (e) {
+    $("accout").innerHTML = `<span class="err">${e.message}</span>`;
+  }
+  $("acc").disabled = false;
+}
+
+$("go").addEventListener("click", () => run(false));
+$("live").addEventListener("click", () => run(true));
+$("acc").addEventListener("click", accuracy);
+$("sym").addEventListener("keydown", e => { if (e.key === "Enter") run(false); });
+$("tf").addEventListener("change", () => loadSyms());
+async function loadSyms() {
+  try {
+    const d = await api(`/api/hub/symbols?tf=${$("tf").value}`);
+    $("syms").innerHTML = d.symbols.map(x => `<option value="${x}">`).join("");
+    if (!d.symbols.length) $("msg").textContent = $("tf").value === "1d" ? "No daily history yet: run the installer's data step." : "No intraday history yet: run  python -m lab.setup --intraday  to download it.";
+  } catch (e) { /* the dashboard is still starting */ }
+}
+loadSyms();
+window.addEventListener("hub:forecast", e => { $("sym").value = e.detail; run(false); });
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Stock Ranking</title>
+<script src="/vendor/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#22a05a;--down:#dc3f54;--teal:#0d9488}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:13px Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+main{padding:10px 22px 26px}
+h1{font:700 30px "Barlow Condensed",sans-serif;letter-spacing:.5px;margin:0;line-height:1}h1 span{color:var(--teal)}
+.sub{color:var(--muted);margin-top:4px;max-width:860px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;margin-top:12px;align-items:start}
+input,button{font:13px Inter,system-ui,sans-serif;border:1px solid var(--line);border-radius:7px;padding:7px 10px;background:#fff;color:var(--ink)}
+button{background:var(--ink);color:#fff;border-color:var(--ink);cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.h{font-size:10.5px;color:var(--muted);letter-spacing:.7px;font-weight:700;text-transform:uppercase}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--muted)}.err{color:var(--down)}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+td,th{padding:5px 6px;text-align:right;border-bottom:1px solid #eef1f5;white-space:nowrap}
+th{font:700 10px Inter;color:var(--muted);letter-spacing:.4px;text-transform:uppercase}
+td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}
+tr.pick td{background:#ecfdf5}
+a.sym{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:1px dotted #9aa3b5;cursor:pointer}
+.prog{height:8px;background:#eef1f5;border-radius:4px;overflow:hidden;width:220px}.prog i{display:block;height:100%;background:var(--teal);transition:width .5s}
+#curve{height:260px}
+.lg{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;margin-right:14px;color:var(--muted)}.lg i{width:16px;height:3px;border-radius:2px;display:inline-block}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.kpi{background:#f6f7fa;border-radius:8px;padding:8px 10px}.kpi b{font:700 20px "JetBrains Mono",monospace;display:block}
+.verdict{margin-top:10px;border-radius:8px;padding:9px 12px;line-height:1.45}
+.verdict.good{background:#e8f6ee;color:#17603a}.verdict.weak{background:#fff7e0;color:#6b4e00}
+.note{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:8px}
+.list{max-height:560px;overflow-y:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>AI STOCK <span>RANKING</span></h1>
+  <div class="sub">Microsoft's Qlib measures every stock 158 ways (momentum, volatility, volume patterns…), trains a LightGBM model on the older years, and scores every stock for the <b>next 5 trading days</b>. Before you trust the list, look at the right-hand side: how the model did on the last year it never saw.</div>
+  <div class="row">
+    <button id="train">Train and rank now</button>
+    <div class="prog"><i id="bar" style="width:0"></i></div>
+    <span id="step" class="muted"></span>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <div class="h">Today's ranking</div>
+      <div class="row" style="margin-top:4px"><input id="find" placeholder="Find a stock" style="width:160px;text-transform:uppercase"><span id="asof" class="muted"></span></div>
+      <div id="rank" class="list muted" style="margin-top:6px">No ranking yet. Press “Train and rank now” (a few minutes). Retrain after each day's data refresh.</div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="h">Was it any good on the last year it never saw?</div>
+        <div id="eval" class="muted" style="margin-top:6px">Shown after training.</div>
+        <div style="margin-top:8px"><span class="lg"><i style="background:var(--teal)"></i>top 20 picks, weekly, after costs</span><span class="lg"><i style="background:#9aa3b5"></i>all stocks, equal weight</span></div>
+        <div id="curve"></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="h">What the model leaned on most</div>
+        <div id="factors" class="muted" style="margin-top:6px">Shown after training.</div>
+      </div>
+    </div>
+  </div>
+  <div class="note">Educational software, not investment advice. A ranking is a statistical tilt across many stocks, not a call on any one of them. Click a stock to see its Kronos and TimesFM forecast.</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 1) => x == null ? "–" : Number(x).toLocaleString("en-IN", {minimumFractionDigits: d, maximumFractionDigits: d});
+const pc = x => x == null ? "–" : `<span class="${x >= 0 ? "up" : "down"}">${x >= 0 ? "+" : ""}${fmt(x)}%</span>`;
+let chart, s = {}, data = null, timer = null;
+
+function setupChart() {
+  if (chart) return;
+  chart = LightweightCharts.createChart($("curve"), {height: 260, layout: {background: {color: "#fff"}, textColor: "#3d4556"},
+    grid: {vertLines: {color: "#f1f3f6"}, horzLines: {color: "#f1f3f6"}}, rightPriceScale: {borderColor: "#d9dee6"}, timeScale: {borderColor: "#d9dee6"}});
+  s.all = chart.addLineSeries({color: "#9aa3b5", lineWidth: 1, priceLineVisible: false});
+  s.top = chart.addLineSeries({color: "#0d9488", lineWidth: 2, priceLineVisible: false});
+  new ResizeObserver(() => chart.applyOptions({width: $("curve").clientWidth})).observe($("curve"));
+}
+
+function drawRank() {
+  if (!data) return;
+  const f = $("find").value.trim().toUpperCase(), top = data.topk;
+  const rows = data.ranking.filter(r => !f || r.sym.includes(f)).slice(0, f ? 50 : 60);
+  $("rank").classList.remove("muted");
+  $("rank").innerHTML = `<table><thead><tr><th>#</th><th>Stock</th><th>Model score</th></tr></thead><tbody>` +
+    rows.map(r => `<tr class="${r.rank <= top ? "pick" : ""}"><td>${r.rank}</td><td><a class="sym" data-s="${r.sym}">${r.sym}</a></td><td>${pc(r.score)}</td></tr>`).join("") +
+    `</tbody></table><div class="note">Score = the model's guess of the 5-day return, in %. What matters is the order, not the size. Green rows are the top ${top}. ${data.stocks} stocks ranked.</div>`;
+  $("rank").querySelectorAll("a.sym").forEach(a => a.addEventListener("click", () => window.dispatchEvent(new CustomEvent("hub:open-forecast", {detail: a.dataset.s}))));
+}
+
+function show(d) {
+  data = d;
+  $("asof").textContent = `for ${d.as_of} · trained ${d.trained}`;
+  drawRank();
+  const e = d.evaluation;
+  const good = e.ic_mean > 0.02 && e.top_return_pct > e.all_return_pct;
+  $("eval").classList.remove("muted");
+  $("eval").innerHTML = `<div class="kpis">
+      <div class="kpi"><span class="muted">Top ${d.topk} picks</span><b>${pc(e.top_return_pct)}</b></div>
+      <div class="kpi"><span class="muted">All stocks</span><b>${pc(e.all_return_pct)}</b></div>
+      <div class="kpi"><span class="muted">Weeks it won</span><b>${fmt(e.weeks_beat_pct, 0)}%</b></div></div>
+    <div class="verdict ${good ? "good" : "weak"}">${good ? "On the test year the picks beat the market average after costs, and the scores lined up with what happened more often than not." : "On the test year the model's edge was weak or absent. Treat today's list with caution."}</div>
+    <div class="note">Test period ${d.test} (trained on ${d.train}). IC ${fmt(e.ic_mean, 3)} (above 0.02 is useful, above 0.05 is strong); scores pointed the right way on ${fmt(e.ic_positive_days_pct, 0)}% of days. Costs of ${d.cost_pct}% per trade are charged.</div>`;
+  setupChart();
+  s.top.setData(e.curve_top); s.all.setData(e.curve_all); chart.timeScale().fitContent();
+  $("factors").classList.remove("muted");
+  $("factors").innerHTML = d.factors.map(f => `<span style="display:inline-block;background:#f6f7fa;border-radius:12px;padding:3px 9px;margin:3px 4px 0 0;font-family:'JetBrains Mono',monospace;font-size:11.5px">${f.factor}</span>`).join("") +
+    `<div class="note">Qlib factor names: ROC = rate of change, MA = moving average, STD = volatility, CORR/CORD = price-volume correlation, RSQR = trend straightness, VSTD = volume swings; the number is the look-back in days.</div>`;
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/svc/ranking/result", {cache: "no-store"});
+    const d = await r.json();
+    if (d.error) { $("step").innerHTML = `<span class="err">${d.error}</span>`; return; }
+    const st = d.status;
+    $("bar").style.width = (st.state === "running" ? st.progress : st.state === "done" || d.result ? 100 : 0) + "%";
+    $("step").innerHTML = st.state === "error" ? `<span class="err">${st.error}</span>` : st.state === "running" ? st.step : "";
+    $("train").disabled = st.state === "running";
+    if (d.result && (!data || data.trained !== d.result.trained)) show(d.result);
+    clearTimeout(timer);
+    if (st.state === "running") timer = setTimeout(poll, 3000);
+  } catch (e) { timer = setTimeout(poll, 5000); }
+}
+
+$("train").addEventListener("click", async () => {
+  $("train").disabled = true;
+  await fetch("/api/svc/ranking/train", {cache: "no-store"});
+  poll();
+});
+$("find").addEventListener("input", drawRank);
+poll();
+</script>
+</body>
+</html>
